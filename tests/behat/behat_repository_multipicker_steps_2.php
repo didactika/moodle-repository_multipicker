@@ -117,8 +117,8 @@ class behat_repository_multipicker_steps_2 extends behat_repository_multipicker_
     }
 
     /**
-     * Closed review folders load their file rows only when opened; delete acts on one row.
-     * @Then /^standalone review loads branches on demand and deletes individual files$/
+     * Closed review folders load their file rows only when opened; one checked row is removed from the import on its own.
+     * @Then /^standalone review loads branches on demand and removes individual files$/
      */
     public function lazy_review_removal(): void {
         $driver = $this->getSession()->getDriver();
@@ -134,7 +134,9 @@ class behat_repository_multipicker_steps_2 extends behat_repository_multipicker_
         $driver->executeScript(
             'const doc=document.querySelector(".fp-object-container").contentDocument;'
                 . '[...doc.querySelectorAll("[data-multipicker-reviewnode]")].find(node=>'
-                . 'node.querySelector("strong").textContent==="first.txt").querySelector("[data-multipicker-delete]").click();'
+                . 'node.querySelector("strong").textContent==="first.txt")'
+                . '.querySelector("[data-multipicker-reviewcheck]").click();'
+                . 'doc.querySelector("[data-multipicker-remove]").click();'
         );
         $this->wait_selection_count(1);
         $driver->executeScript(
@@ -155,7 +157,9 @@ class behat_repository_multipicker_steps_2 extends behat_repository_multipicker_
         $driver->executeScript(
             'const doc=document.querySelector(".fp-object-container").contentDocument;'
                 . '[...doc.querySelectorAll("[data-multipicker-reviewnode]")].find(node=>'
-                . 'node.querySelector("strong").textContent==="second.txt").querySelector("[data-multipicker-delete]").click();'
+                . 'node.querySelector("strong").textContent==="second.txt")'
+                . '.querySelector("[data-multipicker-reviewcheck]").click();'
+                . 'doc.querySelector("[data-multipicker-remove]").click();'
         );
         $this->wait_selection_count(0);
         $valid = $driver->evaluateScript(
@@ -213,10 +217,12 @@ class behat_repository_multipicker_steps_2 extends behat_repository_multipicker_
             $valid = $driver->evaluateScript(
                 '(()=>{const doc=document.querySelector(".fp-object-container").contentDocument,'
                     . 'name=[...doc.querySelectorAll(".multipicker-name")].find(node=>node.textContent.length>200),'
-                    . 'location=doc.querySelector("[data-multipicker-location]");'
+                    . 'location=doc.querySelector("[data-multipicker-location]"),'
+                    . 'current=location.querySelector(".breadcrumb-item.active[aria-current]");'
                     . 'return name.getBoundingClientRect().height<=parseFloat(getComputedStyle(name).lineHeight)*2+1'
-                    . '&&name.title===name.textContent&&location.textContent.includes(" / ")'
-                    . '&&location.title===location.textContent;})()'
+                    . '&&name.title===name.textContent&&location.title.includes(" / ")'
+                    . '&&location.querySelectorAll(".breadcrumb-item").length>1'
+                    . '&&!!current&&current.getBoundingClientRect().width>0;})()'
             );
             if (!$valid) {
                 $detail = $driver->evaluateScript(
@@ -224,7 +230,7 @@ class behat_repository_multipicker_steps_2 extends behat_repository_multipicker_
                         . 'name=[...doc.querySelectorAll(".multipicker-name")].find(node=>node.textContent.length>200),'
                         . 'location=doc.querySelector("[data-multipicker-location]"),css=getComputedStyle(name);'
                         . 'return JSON.stringify({height:name.getBoundingClientRect().height,line:css.lineHeight,'
-                        . 'max:css.maxHeight,title:name.title===name.textContent,location:location.textContent,'
+                        . 'max:css.maxHeight,title:name.title===name.textContent,location:location.innerText,'
                         . 'locationtitle:location.title});})()'
                 );
                 throw new Exception('Long filename or source location is incorrect in ' . $view . ' view: ' . $detail);
