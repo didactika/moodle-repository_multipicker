@@ -56,14 +56,23 @@ final class review implements \renderable, \templatable {
     /**
      * Export only direct children of a reviewed destination, with bounded pages.
      * @param array $operations Already prepared operations.
-     * @param bool $aliases Native reference mode.
+     * @param bool $aliases Native reference mode of the selection.
      * @param string $path Directory prefix, not a source token.
      * @param int $page Zero-based child page.
+     * @param array $switched Sources imported with the other method.
      * @return array One review level.
      */
-    public static function level(array $operations, bool $aliases, string $path = '/', int $page = 0): array {
+    public static function level(array $operations, bool $aliases, string $path = '/', int $page = 0, array $switched = []): array {
         $nodes = [];
+        $missing = 0;
+        $references = 0;
+        $switched = array_flip($switched);
         foreach ($operations as $operation) {
+            $lost = empty($operation['missing']) ? 0 : 1;
+            // Files with missing content are not imported, so they are not counted as aliases.
+            $reference = $aliases !== isset($switched[$operation['source']]) && !$lost ? 1 : 0;
+            $missing += $lost;
+            $references += $reference;
             if (strpos($operation['filepath'], $path) !== 0) {
                 continue;
             }
@@ -72,16 +81,38 @@ final class review implements \renderable, \templatable {
                 $name = explode('/', $remaining)[0];
                 $key = 'folder:' . $path . $name . '/';
                 $nodes[$key] = $nodes[$key] ?? ['name' => $name, 'folder' => true, 'source' => $key,
-                    'path' => $path . $name . '/', 'count' => 0];
+                    'path' => $path . $name . '/', 'count' => 0, 'missing' => 0, 'aliases' => false, 'references' => 0];
                 $nodes[$key]['count']++;
+                $nodes[$key]['missing'] += $lost;
+                $nodes[$key]['references'] += $reference;
             } else {
                 $nodes[$operation['source']] = ['name' => $operation['filename'], 'folder' => false,
-                    'source' => $operation['source'], 'path' => $path, 'aliases' => $aliases];
+                    'source' => $operation['source'], 'path' => $path, 'count' => 0,
+                    'aliases' => $aliases !== isset($switched[$operation['source']]), 'references' => $reference,
+                    'missing' => $lost];
             }
         }
         uasort($nodes, static fn($a, $b) => ($b['folder'] <=> $a['folder']) ?: strnatcasecmp($a['name'], $b['name']));
         $page = max(0, $page);
         return ['nodes' => array_slice(array_values($nodes), $page * 30, 30), 'count' => count($operations),
-            'next' => count($nodes) > ($page + 1) * 30, 'nextpage' => $page + 1, 'path' => $path];
+            'references' => $references,
+            'next' => count($nodes) > ($page + 1) * 30, 'nextpage' => $page + 1, 'path' => $path,
+            'summary' => self::summary($missing, count($operations), $path, $page)];
+    }
+
+    /**
+     * Summarise skipped files once, above the first page of the review root.
+     *
+     * @param int $missing Resulting files whose stored content is missing.
+     * @param int $total Resulting files.
+     * @param string $path Reviewed destination folder.
+     * @param int $page Zero-based page.
+     * @return string Warning, or an empty string.
+     */
+    private static function summary(int $missing, int $total, string $path, int $page): string {
+        if (!$missing || $path !== '/' || $page !== 0) {
+            return '';
+        }
+        return get_string('missingsummary', 'repository_multipicker', (object)['missing' => $missing, 'total' => $total]);
     }
 }

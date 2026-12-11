@@ -1,7 +1,10 @@
-import n from"@moodle/lms/core/config";/**
- * Authenticated browser transport.
+import{fetchOne as m}from"@moodle/lms/core/ajax";import{requireAsync as g}from"@moodle/lms/core/amd";/**
+ * This file is part of Moodle - https://moodle.org/
+ * Moodle is free software under the GNU GPL v3 or later.
+ *
+ * Chooser web services, with the templates of the shell rendered in the browser.
  * @module repository_multipicker/services/api
  * @copyright 2026 Didactika.org
  * @author Hector Arrechea <hectorlazaroarrechea@gmail.com>
  * @license https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- */const m=async(i,a)=>{const r=new URLSearchParams({scope:i,ajax:"1",sesskey:n.sesskey});Object.entries(a).forEach(([t,o])=>{Array.isArray(o)?o.forEach(p=>r.append(t+"[]",p)):r.append(t,String(o))});const e=await fetch(n.wwwroot+"/repository/multipicker/browser.php",{method:"POST",credentials:"same-origin",body:r}),s=await e.json();if(!e.ok||s.error)throw new Error(s.error||e.statusText);return s};export{m as request};
+ */const o=async(r,i)=>{try{return await m({methodname:r,args:i})}catch(s){const e=s,n=new Error(e?.message||String(s));throw n.errorcode=e?.errorcode||"",n}},d=async(r,i)=>(await g("core/templates")).render("repository_multipicker/browser/"+r,i),u=async r=>r?d("review",r):"",f=(r,i,s)=>d("results",{cards:r,query:i,nested:s}),v=async(r,i)=>{const{action:s,...e}=i;if(s==="list"){const t=await o("repository_multipicker_get_listing",{scope:r,path:e.path||"",page:e.page||0,query:e.query||"",draftid:e.draftid||0}),c=await f(t.cards,String(e.query||""),!!e.nested);return{...t,html:c,sources:t.selection??null}}if(s==="counts")return{totals:(await o("repository_multipicker_count_files",{scope:r,sources:e.sources})).counts};if(s==="selectall")return o("repository_multipicker_select_all",{scope:r,path:e.path||"",query:e.query||"",draftid:e.draftid||0});if(s==="reviewchildren"){const t=await o("repository_multipicker_get_review_level",{scope:r,path:e.path||"/",page:e.page||0});return{html:await u(t)}}const n={sources:e.sources,excluded:e.excluded,maxfiles:e.maxfiles,basepath:e.basepath,preservefolders:!!e.preservefolders,copymode:e.copymode,switched:e.switched||[]},p=Object.fromEntries(["removed","kept","aliased","copied","retained"].map(t=>[t,e[t]??[]])),a=await o("repository_multipicker_prepare_selection",{scope:r,mode:s,selection:n,...p,draftid:e.draftid||0}),l={};return a.counts.forEach(({source:t,count:c})=>{l[t]=c}),{...a,counts:l,html:await u(a.review)}};export{f as renderNodes,v as request};

@@ -37,7 +37,7 @@ final class preview {
      * @return array Prepared operations and directory counts.
      */
     public static function prepare(string $token, array $scope, array $options, string $mode = 'display'): array {
-        global $SESSION, $DB, $USER;
+        global $DB, $USER;
         $draft = $DB->get_records(
             'files',
             ['contextid' => \context_user::instance($USER->id)->id,
@@ -46,7 +46,7 @@ final class preview {
             'id, filepath, filename, contenthash, filesize, timemodified, author, license'
         );
         $signature = hash('sha256', json_encode([$options, $draft]));
-        $snapshot = $SESSION->repository_multipicker[$token]['preview'] ?? null;
+        $snapshot = scope_cache::get_preview($token);
         if ($mode === 'display' && $snapshot && $snapshot['signature'] === $signature && $snapshot['expires'] >= time()) {
             foreach ($options['sources'] as $source) {
                 browser::source($source);
@@ -63,8 +63,9 @@ final class preview {
             $options['excluded'],
             $counts
         );
-        $snapshot = ['operations' => $operations, 'counts' => $counts, 'signature' => $signature, 'expires' => time() + 15];
-        $SESSION->repository_multipicker[$token]['preview'] = $snapshot;
+        $snapshot = ['operations' => $operations, 'counts' => $counts, 'signature' => $signature, 'expires' => time() + 15,
+            'copymode' => $options['copymode'] ?? 'copy', 'switched' => $options['switched'] ?? []];
+        scope_cache::set_preview($token, $snapshot);
         return $snapshot;
     }
 
@@ -76,21 +77,31 @@ final class preview {
      * @return array Source exclusions for the recursive selection.
      */
     public static function exclusions(array $operations, array $removed, array $kept): array {
-        $result = [];
+        return self::partition($operations, $removed, $kept)[0];
+    }
+
+    /**
+     * Sort the resulting files by their most specific review rule; on a tie, the rule of the later list wins.
+     * @param array $operations Current resulting files.
+     * @param array ...$lists Lists of review rules: file nodes or directory prefixes.
+     * @return array For each list, the sources of the files it decides; files no rule matches are in none.
+     */
+    public static function partition(array $operations, array ...$lists): array {
+        $result = array_fill(0, count($lists), []);
         foreach ($operations as $operation) {
-            $exclude = false;
+            $side = null;
             $specificity = -1;
-            foreach ([false => $kept, true => $removed] as $selected => $rules) {
+            foreach (array_reverse($lists, true) as $index => $rules) {
                 foreach ($rules as $rule) {
                     [$matches, $length] = self::match_rule($operation, $rule);
                     if ($matches && $length > $specificity) {
-                        $exclude = (bool)$selected;
+                        $side = $index;
                         $specificity = $length;
                     }
                 }
             }
-            if ($exclude) {
-                $result[] = $operation['source'];
+            if ($side !== null) {
+                $result[$side][] = $operation['source'];
             }
         }
         return $result;
