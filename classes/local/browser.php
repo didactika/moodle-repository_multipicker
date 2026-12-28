@@ -28,6 +28,18 @@ namespace repository_multipicker\local;
  * Uses core file-browser permissions instead of course-family or catalog rules.
  */
 class browser {
+    /** @var int Selected roots per request. */
+    public const MAXROOTS = 500;
+    /** @var int Source nodes visited by one traversal: file-browser lookups, and the files and folders of the areas read whole. */
+    public const MAXNODES = 10000;
+    /** @var int File-browser lookups made to count the files of the folders of one page; one folder may make a quarter of them. */
+    public const MAXCOUNTNODES = 2000;
+    /** @var int Resulting files per import. */
+    public const MAXFILES = 5000;
+    /** @var array Scope fields written by an approval and consumed by its import. */
+    public const APPROVALFIELDS = ['approval', 'approvalnonce', 'sources', 'excluded', 'maxfiles', 'basepath',
+        'copymode', 'switched', 'preservefolders'];
+
     /**
      * Resolve a live approval scope for the current user.
      *
@@ -36,14 +48,22 @@ class browser {
      * @return array Current scope.
      */
     public static function scope(string $token, int $draftid = 0): array {
-        global $SESSION, $USER;
-        $scope = $SESSION->repository_multipicker[$token] ?? null;
+        global $USER;
+        $scope = scope_cache::get($token);
         if (!$scope || $scope['userid'] != $USER->id || $scope['expires'] < time()) {
             throw new \moodle_exception('unavailable', 'repository_multipicker');
         }
         require_capability('repository/multipicker:view', \context::instance_by_id($scope['contextid']));
+        if (!empty($scope['repositoryid'])) {
+            // Disabling the repository or losing access to it revokes open scopes immediately.
+            $repository = \repository::get_repository_by_id($scope['repositoryid'], $scope['contextid']);
+            if (!$repository->is_visible()) {
+                throw new \moodle_exception('unavailable', 'repository_multipicker');
+            }
+            $repository->check_capability();
+        }
         if (!$scope['draftid'] && $draftid > 0) {
-            $SESSION->repository_multipicker[$token]['draftid'] = $draftid;
+            scope_cache::update($token, ['draftid' => $draftid]);
             $scope['draftid'] = $draftid;
         }
         return $scope;
@@ -110,11 +130,14 @@ class browser {
         array $excluded = [],
         array &$counts = []
     ): array {
-        if (!$sources || count($sources) > 500 || !$scope['draftid']) {
+        if (!$sources || !$scope['draftid']) {
             throw new \moodle_exception('unavailable', 'repository_multipicker');
         }
-        if (count($excluded) > 5000) {
-            throw new \moodle_exception('limit', 'repository_multipicker');
+        if (count($sources) > self::MAXROOTS) {
+            throw new \moodle_exception('limitroots', 'repository_multipicker', '', self::MAXROOTS);
+        }
+        if (count($excluded) > self::MAXFILES) {
+            throw new \moodle_exception('limitfiles', 'repository_multipicker', '', self::MAXFILES);
         }
         return (new review_builder($scope, $maxfiles, $basepath))->build($sources, $layout, $excluded, $counts);
     }
@@ -129,7 +152,7 @@ class browser {
      */
     public static function apply(string $token, array $record, int $maxbytes, int $areamaxbytes): array {
 
-        global $SESSION, $DB, $USER, $OUTPUT;
+        global $DB, $USER, $OUTPUT;
         $scope = self::scope($token);
         if ((int)$record['itemid'] !== $scope['draftid'] || empty($scope['approval'])) {
             throw new \moodle_exception('unavailable', 'repository_multipicker');
@@ -143,31 +166,51 @@ class browser {
             ($scope['preservefolders'] ?? true) ? 'preserve' : 'flat',
             $scope['excluded'] ?? []
         );
-        if ($operations !== $scope['approval']) {
+        if (!hash_equals($scope['approval'], self::fingerprint($operations))) {
             throw new \moodle_exception('unavailable', 'repository_multipicker');
         }
         $fs = get_file_storage();
         $context = \context_user::instance($USER->id);
         $transaction = $DB->start_delegated_transaction();
         $first = null;
-        foreach ($operations as $operation) {
-            $copied = self::copy_operation($scope, $operation, $context->id, $fs);
+        // Each file takes the method of the selection, or the other one when it is switched.
+        $aliases = ($scope['copymode'] ?? 'copy') === 'reference';
+        $switched = array_flip($scope['switched'] ?? []);
+        foreach (self::importable($operations) as $operation) {
+            $reference = $aliases !== isset($switched[$operation['source']]);
+            $copied = self::copy_operation($scope, $operation, $reference, $context->id, $fs);
             $first = $first ?: $copied;
         }
         $transaction->allow_commit();
         // Native filemanagers can reopen the same embedded browser after an import.
         // Consume its approval, while retaining the authorized browsing scope.
-        $approvalfields = ['approval', 'approvalnonce', 'sources', 'excluded', 'maxfiles', 'basepath',
-            'copymode', 'preservefolders'];
-        foreach ($approvalfields as $key) {
-            unset($SESSION->repository_multipicker[$token][$key]);
-        }
+        scope_cache::update($token, [], self::APPROVALFIELDS);
         return ['url' => \moodle_url::make_draftfile_url(
             $scope['draftid'],
             $first->get_filepath(),
             $first->get_filename()
         )->out(false), 'id' => $scope['draftid'], 'file' => $first->get_filename(),
             'icon' => $OUTPUT->image_url('f/document')->out(false)];
+    }
+
+    /**
+     * Identify an approved set of operations without keeping the whole list in the session.
+     *
+     * @param array $operations Reviewed operations.
+     * @return string SHA-256 of the operations.
+     */
+    public static function fingerprint(array $operations): string {
+        return hash('sha256', json_encode($operations));
+    }
+
+    /**
+     * Operations whose source content is available; files with missing content are reported, never copied.
+     *
+     * @param array $operations Reviewed operations.
+     * @return array Copyable operations.
+     */
+    public static function importable(array $operations): array {
+        return array_values(array_filter($operations, static fn($operation) => empty($operation['missing'])));
     }
 
     /**
@@ -192,11 +235,18 @@ class browser {
      *
      * @param array $scope Approved native scope.
      * @param array $operation Revalidated operation.
+     * @param bool $reference Whether an alias is created instead of a copy.
      * @param int $contextid Native user context.
      * @param \file_storage $fs Native storage.
      * @return stored_file Result.
      */
-    private static function copy_operation(array $scope, array $operation, int $contextid, \file_storage $fs): \stored_file {
+    private static function copy_operation(
+        array $scope,
+        array $operation,
+        bool $reference,
+        int $contextid,
+        \file_storage $fs
+    ): \stored_file {
         global $USER;
         $node = self::source($operation['source']);
         $params = $node->get_params();
@@ -206,7 +256,7 @@ class browser {
             'filename' => $operation['filename'], 'userid' => $USER->id,
             'author' => $file->get_author(), 'license' => $file->get_license(),
             'source' => \repository::build_source_field($file->get_source())];
-        if (($scope['copymode'] ?? 'copy') === 'reference') {
+        if ($reference) {
             $destination['contenthash'] = $file->get_contenthash();
             $destination['filesize'] = $file->get_filesize();
             $repositoryid = $file->is_external_file() ? $file->get_repository_id() : $scope['repositoryid'];

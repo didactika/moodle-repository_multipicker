@@ -85,39 +85,30 @@ class behat_repository_multipicker_steps_2 extends behat_repository_multipicker_
     }
 
     /**
-     * Removal selection is separate from the reviewed import approval.
+     * Unchecking a folder of the review leaves its files out of what Import brings in.
      * @When /^I remove the nested standalone review folder$/
      */
     public function remove_review_folder(): void {
         $this->getSession()->getDriver()->executeScript(
-            'const doc=document.querySelector(".fp-object-container").contentDocument;'
-                . 'doc.querySelector("[data-multipicker-reviewgroup]").click();'
+            'document.querySelector(".fp-object-container").contentDocument'
+                . '.querySelector("[data-multipicker-reviewgroup]").click();'
         );
         $valid = $this->getSession()->getDriver()->evaluateScript(
             '(()=>{const doc=document.querySelector(".fp-object-container").contentDocument;'
-                . 'return !doc.querySelector("[data-multipicker-import]").disabled'
-                . '&&!doc.querySelector("[data-multipicker-remove]").hidden;})()'
+                . 'return !doc.querySelector("[data-multipicker-reviewgroup]").checked'
+                . '&&!doc.querySelector("[data-multipicker-import]").disabled'
+                . '&&doc.querySelector("[data-multipicker-importlabel]").textContent.trim()==='
+                . json_encode(get_string('importone', 'repository_multipicker'))
+                . '&&!doc.querySelector("[data-multipicker-review-actions]").hidden;})()'
         );
         if (!$valid) {
-            throw new Exception('Selecting a review folder disabled import or failed to show removal.');
-        }
-        $this->getSession()->getDriver()->executeScript(
-            'document.querySelector(".fp-object-container").contentDocument.querySelector("[data-multipicker-remove]").click();'
-        );
-        if (
-            !$this->getSession()->wait(
-                10000,
-                'document.querySelector(".fp-object-container").contentDocument'
-                . '.querySelector("[data-multipicker-count]").textContent==="1"'
-            )
-        ) {
-            throw new Exception('Folder removal did not update the resulting file count.');
+            throw new Exception('Unchecking a review folder disabled import or did not leave its files out.');
         }
     }
 
     /**
-     * Closed review folders load their file rows only when opened; delete acts on one row.
-     * @Then /^standalone review loads branches on demand and deletes individual files$/
+     * Closed review folders load their file rows only when opened; one unchecked row leaves the import on its own.
+     * @Then /^standalone review loads branches on demand and removes individual files$/
      */
     public function lazy_review_removal(): void {
         $driver = $this->getSession()->getDriver();
@@ -130,12 +121,7 @@ class behat_repository_multipicker_steps_2 extends behat_repository_multipicker_
         if (!$valid) {
             throw new Exception('Review eagerly rendered closed directory contents.');
         }
-        $driver->executeScript(
-            'const doc=document.querySelector(".fp-object-container").contentDocument;'
-                . '[...doc.querySelectorAll("[data-multipicker-reviewnode]")].find(node=>'
-                . 'node.querySelector("strong").textContent==="first.txt").querySelector("[data-multipicker-delete]").click();'
-        );
-        $this->wait_selection_count(1);
+        $this->uncheck_review_row('first.txt');
         $driver->executeScript(
             'document.querySelector(".fp-object-container").contentDocument'
                 . '.querySelector("[data-multipicker-reviewtoggle]").click();'
@@ -151,20 +137,34 @@ class behat_repository_multipicker_steps_2 extends behat_repository_multipicker_
         ) {
             throw new Exception('Opening a review folder did not load its actual files.');
         }
-        $driver->executeScript(
-            'const doc=document.querySelector(".fp-object-container").contentDocument;'
-                . '[...doc.querySelectorAll("[data-multipicker-reviewnode]")].find(node=>'
-                . 'node.querySelector("strong").textContent==="second.txt").querySelector("[data-multipicker-delete]").click();'
-        );
-        $this->wait_selection_count(0);
+        $this->uncheck_review_row('second.txt');
         $valid = $driver->evaluateScript(
             '(()=>{const doc=document.querySelector(".fp-object-container").contentDocument;'
                 . 'return doc.querySelector("[data-multipicker-import]").disabled'
                 . '&&doc.querySelector("[data-multipicker-error]").hidden;})()'
         );
         if (!$valid) {
-            throw new Exception('Removing the last reviewed file did not leave a clean empty selection.');
+            throw new Exception('Unchecking the last reviewed file did not disable import.');
         }
+        $driver->executeScript(
+            'document.querySelector(".fp-object-container").contentDocument'
+                . '.querySelector("[data-multipicker-reviewback]").click();'
+        );
+        $this->wait_selection_count(0);
+    }
+
+    /**
+     * Uncheck one file of the review.
+     *
+     * @param string $name File name shown in its row.
+     */
+    private function uncheck_review_row(string $name): void {
+        $this->getSession()->getDriver()->executeScript(
+            '[...document.querySelector(".fp-object-container").contentDocument'
+                . '.querySelectorAll("[data-multipicker-reviewnode]")].find(node=>'
+                . 'node.querySelector("strong").textContent===' . json_encode($name) . ')'
+                . '.querySelector("[data-multipicker-reviewcheck]").click();'
+        );
     }
 
     /**
@@ -212,10 +212,12 @@ class behat_repository_multipicker_steps_2 extends behat_repository_multipicker_
             $valid = $driver->evaluateScript(
                 '(()=>{const doc=document.querySelector(".fp-object-container").contentDocument,'
                     . 'name=[...doc.querySelectorAll(".multipicker-name")].find(node=>node.textContent.length>200),'
-                    . 'location=doc.querySelector("[data-multipicker-location]");'
+                    . 'location=doc.querySelector("[data-multipicker-location]"),'
+                    . 'current=location.querySelector(".breadcrumb-item.active[aria-current]");'
                     . 'return name.getBoundingClientRect().height<=parseFloat(getComputedStyle(name).lineHeight)*2+1'
-                    . '&&name.title===name.textContent&&location.textContent.includes(" / ")'
-                    . '&&location.title===location.textContent;})()'
+                    . '&&name.title===name.textContent&&location.title.includes(" / ")'
+                    . '&&location.querySelectorAll(".breadcrumb-item").length>1'
+                    . '&&!!current&&current.getBoundingClientRect().width>0;})()'
             );
             if (!$valid) {
                 $detail = $driver->evaluateScript(
@@ -223,7 +225,7 @@ class behat_repository_multipicker_steps_2 extends behat_repository_multipicker_
                         . 'name=[...doc.querySelectorAll(".multipicker-name")].find(node=>node.textContent.length>200),'
                         . 'location=doc.querySelector("[data-multipicker-location]"),css=getComputedStyle(name);'
                         . 'return JSON.stringify({height:name.getBoundingClientRect().height,line:css.lineHeight,'
-                        . 'max:css.maxHeight,title:name.title===name.textContent,location:location.textContent,'
+                        . 'max:css.maxHeight,title:name.title===name.textContent,location:location.innerText,'
                         . 'locationtitle:location.title});})()'
                 );
                 throw new Exception('Long filename or source location is incorrect in ' . $view . ' view: ' . $detail);
