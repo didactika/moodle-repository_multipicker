@@ -29,8 +29,8 @@ use core_external\external_multiple_structure;
 use core_external\external_single_structure;
 use core_external\external_value;
 use repository_multipicker\local\browser;
+use repository_multipicker\local\held_files;
 use repository_multipicker\local\input;
-use repository_multipicker\local\source_listing;
 
 /**
  * Collect the accessible sources of a directory or search, bounded by the selected-root limit.
@@ -81,7 +81,7 @@ class select_all extends api {
             }
         }
         // The files the file manager already holds are not chosen again.
-        $imported = source_listing::imported($sources, (int)$bound['draftid']);
+        $imported = held_files::imported($sources, (int)$bound['draftid']);
         return ['sources' => array_values(array_diff(array_unique($sources), array_keys($imported)))];
     }
 

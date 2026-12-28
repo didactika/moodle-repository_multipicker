@@ -46,6 +46,22 @@ export const renderNodes = (cards, query, nested) => Templates.render('repositor
     {cards, query, nested});
 
 /**
+ * The arguments of a preparation: the selection, and the review rules that leave rows out or give them a method, none when
+ * the review is only asked for.
+ * @param {string} scope Session scope.
+ * @param {string} mode inspect, review or approve.
+ * @param {Object} args Fields of the request.
+ * @returns {Object} Web service arguments.
+ */
+const prepareArgs = (scope, mode, args) => {
+    const selection = {sources: args.sources, excluded: args.excluded, maxfiles: args.maxfiles, basepath: args.basepath,
+        preservefolders: !!args.preservefolders, copymode: args.copymode, switched: args.switched || []};
+    const rules = Object.fromEntries(['removed', 'kept', 'aliased', 'copied', 'retained'].map(key => [key, args[key] ?? []]));
+    rules.relayout = !!args.relayout;
+    return {scope, mode, selection, rules, draftid: args.draftid || 0};
+};
+
+/**
  * Send a chooser request and return markup ready for the shell.
  * @param {string} scope Session scope.
  * @param {Object} fields Action and its arguments.
@@ -72,11 +88,7 @@ export const request = async(scope, fields) => {
             page: args.page || 0});
         return {html: await renderReview(level)};
     }
-    const selection = {sources: args.sources, excluded: args.excluded, maxfiles: args.maxfiles, basepath: args.basepath,
-        preservefolders: !!args.preservefolders, copymode: args.copymode, switched: args.switched || []};
-    const response = await call('repository_multipicker_prepare_selection', {scope, mode: action, selection,
-        removed: args.removed || [], kept: args.kept || [], draftid: args.draftid || 0, aliased: args.aliased || [],
-        copied: args.copied || [], retained: args.retained || [], relayout: !!args.relayout});
+    const response = await call('repository_multipicker_prepare_selection', prepareArgs(scope, action, args));
     const counts = {};
     response.counts.forEach(({source, count}) => {
         counts[source] = count;

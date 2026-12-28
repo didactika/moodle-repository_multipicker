@@ -271,6 +271,15 @@ class behat_repository_multipicker extends behat_repository_multipicker_base {
                 'const doc=document.querySelector(".fp-object-container").contentDocument;'
                     . 'doc.querySelector(' . json_encode('[data-multipicker-layout="' . $view . '"]') . ').click();'
             );
+            // The tree lists the folders above the open one before it can be used.
+            if (
+                !$this->getSession()->wait(
+                    10000,
+                    '!document.querySelector(".fp-object-container").contentDocument.querySelector("[aria-busy=true]")'
+                )
+            ) {
+                throw new Exception('The layout did not finish loading: ' . $view);
+            }
             if ($view === 'tree') {
                 $this->getSession()->getDriver()->executeScript(
                     'const doc=document.querySelector(".fp-object-container").contentDocument;'
@@ -300,16 +309,23 @@ class behat_repository_multipicker extends behat_repository_multipicker_base {
                     $this->wait_selection_count($expected);
                 }
             }
+            // The tree also shows the folders above the open one, with the other activity of the course. Back in the cards, a
+            // folder chosen only through its files stays partly chosen, as its content is not on show.
+            $chosen = $view === 'cards' ? '(check.checked||(name(check)==="nested"&&check.indeterminate))' : 'check.checked';
             $valid = $this->getSession()->getDriver()->evaluateScript(
                 '(()=>{const doc=document.querySelector(".fp-object-container").contentDocument;'
+                    . 'const name=node=>node.closest("[data-multipicker-card]").querySelector(".multipicker-name").textContent;'
+                    . 'const totals={"Source files":"2","nested":"1"};'
                     . 'return doc.querySelector("[data-multipicker-count]").textContent==="2"'
-                    . '&&[...doc.querySelectorAll("[data-multipicker-check]")].every(check=>check.checked)'
+                    . '&&[...doc.querySelectorAll("[data-multipicker-check]")].every(check=>'
+                    . 'name(check)==="Destination files"?!check.checked:' . $chosen . ')'
                     . '&&doc.querySelectorAll("[data-multipicker-layout].active").length===1'
                     . '&&[...doc.querySelectorAll("[data-multipicker-open]")].every(button=>'
                     . '(doc.querySelector("[data-multipicker-root]").dataset.layout==="tree"||button.getBoundingClientRect().right>'
                     . 'button.closest("[data-multipicker-card]").getBoundingClientRect().right-20))'
                     . '&&[...doc.querySelectorAll("[data-multipicker-folder-count]")].every(badge=>'
-                    . '!badge.hidden&&badge.querySelector("[data-multipicker-folder-total]").textContent==="1")'
+                    . 'name(badge) in totals?!badge.hidden&&badge.querySelector("[data-multipicker-folder-total]").textContent'
+                    . '===totals[name(badge)]:badge.hidden)'
                     . '&&!doc.querySelector("[data-multipicker-back]")'
                     . '&&doc.querySelectorAll("[data-multipicker-location] .breadcrumb-item").length>0'
                     . '&&doc.querySelector("[data-multipicker-layout].active").dataset.multipickerLayout==='

@@ -25,6 +25,8 @@
 namespace repository_multipicker;
 
 use repository_multipicker\local\browser;
+use repository_multipicker\local\folder_totals;
+use repository_multipicker\local\held_files;
 use repository_multipicker\local\scope_cache;
 use repository_multipicker\local\source_listing;
 use repository_multipicker\local\source_tree;
@@ -35,6 +37,9 @@ use repository_multipicker\local\source_tree;
  * @covers \repository_multipicker\local\review_builder
  * @covers \repository_multipicker\local\source_listing
  * @covers \repository_multipicker\local\source_tree
+ * @covers \repository_multipicker\local\area_reader
+ * @covers \repository_multipicker\local\folder_totals
+ * @covers \repository_multipicker\local\held_files
  * @covers \repository_multipicker\output\review
  */
 final class review_builder_test extends \advanced_testcase {
@@ -125,11 +130,15 @@ final class review_builder_test extends \advanced_testcase {
         $root = browser::source($source);
         $context = \context::instance_by_id($root->get_params()['contextid']);
         $fs = get_file_storage();
-        foreach (['/nested/deep/three.txt', '/nested/deep/deeper/four.txt', '/other/five.txt', '/other/six.txt',
-                '/seven.txt', '/nested/eight.txt'] as $path) {
-            $fs->create_file_from_string(['contextid' => $context->id, 'component' => 'mod_folder', 'filearea' => 'content',
+        foreach (
+            ['/nested/deep/three.txt', '/nested/deep/deeper/four.txt', '/other/five.txt', '/other/six.txt',
+                '/seven.txt', '/nested/eight.txt'] as $path
+        ) {
+            $fs->create_file_from_string(
+                ['contextid' => $context->id, 'component' => 'mod_folder', 'filearea' => 'content',
                 'itemid' => 0, 'filepath' => dirname($path) === '/' ? '/' : dirname($path) . '/', 'filename' => basename($path)],
-                $path);
+                $path
+            );
         }
         $DB->delete_records('files', ['contextid' => $context->id, 'component' => 'mod_folder', 'filearea' => 'content',
             'filepath' => '/other/', 'filename' => '.']);
@@ -144,11 +153,15 @@ final class review_builder_test extends \advanced_testcase {
         $top = '/' . clean_param($root->get_visible_name(), PARAM_FILE) . '/';
         $result = array_map(static fn($operation) => $operation['filepath'] . $operation['filename'], $operations);
         sort($result);
-        $this->assertSame([$top . 'nested/deep/three.txt', $top . 'nested/one.txt', $top . 'nested/two.txt', $top . 'seven.txt'],
-            $result);
+        $this->assertSame(
+            [$top . 'nested/deep/three.txt', $top . 'nested/one.txt', $top . 'nested/two.txt', $top . 'seven.txt'],
+            $result
+        );
         foreach ($operations as $operation) {
-            $this->assertSame(json_encode($node($operation['filepath'] === $top ? '/' : substr($operation['filepath'],
-                strlen($top) - 1), $operation['filename'])->get_params()), base64_decode($operation['source']));
+            $this->assertSame(json_encode($node($operation['filepath'] === $top ? '/' : substr(
+                $operation['filepath'],
+                strlen($top) - 1
+            ), $operation['filename'])->get_params()), base64_decode($operation['source']));
         }
         $this->assertSame(3, $counts[$encode($node('/nested/', '.'))]);
         $this->assertSame(1, $counts[$encode($node('/nested/deep/', '.'))]);
@@ -162,7 +175,7 @@ final class review_builder_test extends \advanced_testcase {
         global $DB;
         [$scope, $source] = $this->fixture();
         $context = \context::instance_by_id(browser::source($source)->get_params()['contextid']);
-        $queries = static function() use ($scope, $source, $DB): int {
+        $queries = static function () use ($scope, $source, $DB): int {
             $before = $DB->perf_get_queries();
             browser::review($scope, [$source], -1, '/');
             return $DB->perf_get_queries() - $before;
@@ -186,9 +199,11 @@ final class review_builder_test extends \advanced_testcase {
         $context = \context::instance_by_id(browser::source($source)->get_params()['contextid']);
         $fs = get_file_storage();
         foreach (['/nested/deep/three.txt', '/other/four.txt', '/five.txt'] as $path) {
-            $fs->create_file_from_string(['contextid' => $context->id, 'component' => 'mod_folder', 'filearea' => 'content',
+            $fs->create_file_from_string(
+                ['contextid' => $context->id, 'component' => 'mod_folder', 'filearea' => 'content',
                 'itemid' => 0, 'filepath' => dirname($path) === '/' ? '/' : dirname($path) . '/', 'filename' => basename($path)],
-                $path);
+                $path
+            );
         }
         $DB->delete_records('files', ['contextid' => $context->id, 'component' => 'mod_folder', 'filearea' => 'content',
             'filepath' => '/other/', 'filename' => '.']);
@@ -201,7 +216,7 @@ final class review_builder_test extends \advanced_testcase {
         $this->assertFalse(source_listing::countable($encode($browser->get_file_info($context->get_course_context()))));
 
         $folders = [$activity, $source, $nested];
-        $totals = source_tree::totals(array_combine($folders, array_map([browser::class, 'source'], $folders)));
+        $totals = folder_totals::totals(array_combine($folders, array_map([browser::class, 'source'], $folders)));
         $this->assertSame([$activity => 4, $source => 4, $nested => 3], $totals);
         foreach ($folders as $folder) {
             $this->assertCount($totals[$folder], browser::review($scope, [$folder], -1, '/'));
@@ -221,9 +236,9 @@ final class review_builder_test extends \advanced_testcase {
         $encode = static fn(\file_info $node) => base64_encode(json_encode($node->get_params()));
         $nodes = static fn(array $folders) => array_combine($folders, array_map([browser::class, 'source'], $folders));
         $activity = $encode($browser->get_file_info($context));
-        $this->assertSame([$source => 2], source_tree::totals($nodes([$source, $activity]), 0));
-        $this->assertSame([], source_tree::totals($nodes([$activity, $source]), 0));
-        $this->assertSame([$activity => 2, $source => 2], source_tree::totals($nodes([$activity, $source])));
+        $this->assertSame([$source => 2], folder_totals::totals($nodes([$source, $activity]), 0));
+        $this->assertSame([], folder_totals::totals($nodes([$activity, $source]), 0));
+        $this->assertSame([$activity => 2, $source => 2], folder_totals::totals($nodes([$activity, $source])));
 
         $fs = get_file_storage();
         $parts = [];
@@ -232,10 +247,10 @@ final class review_builder_test extends \advanced_testcase {
                 'itemid' => 0, 'filepath' => "/part$index/", 'filename' => 'file.txt'], "file $index");
             $parts[] = $encode($browser->get_file_info($context, 'mod_folder', 'content', 0, "/part$index/", '.'));
         }
-        $queries = function(array $folders) use ($nodes, $DB): int {
+        $queries = function (array $folders) use ($nodes, $DB): int {
             $readable = $nodes($folders);
             $before = $DB->perf_get_queries();
-            $this->assertSame(array_fill_keys($folders, 1), source_tree::totals($readable));
+            $this->assertSame(array_fill_keys($folders, 1), folder_totals::totals($readable));
             return $DB->perf_get_queries() - $before;
         };
         $this->assertSame($queries(array_slice($parts, 0, 3)), $queries($parts));
@@ -256,8 +271,8 @@ final class review_builder_test extends \advanced_testcase {
         get_file_storage()->create_file_from_string(['contextid' => \context_user::instance($USER->id)->id,
             'component' => 'user', 'filearea' => 'draft', 'itemid' => $scope['draftid'], 'filepath' => '/elsewhere/',
             'filename' => 'one.txt'], 'one');
-        $this->assertSame([$one => true], source_listing::imported([$one, $two, $source], $scope['draftid']));
-        $this->assertSame([], source_listing::imported([$one, $two], 0));
+        $this->assertSame([$one => true], held_files::imported([$one, $two, $source], $scope['draftid']));
+        $this->assertSame([], held_files::imported([$one, $two], 0));
         $this->assertSame(['two.txt'], array_column(browser::review($scope, [$source], -1, '/'), 'filename'));
     }
 }

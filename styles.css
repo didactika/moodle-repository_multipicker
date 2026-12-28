@@ -137,6 +137,11 @@
 
 /* stylelint-enable declaration-no-important */
 
+.multipicker-browser .multipicker-folder-count {
+    background-color: var(--dd-primary);
+    color: var(--bs-white, var(--white, #fff));
+}
+
 body.multipicker-embedded,
 .multipicker-embedded #page,
 .multipicker-embedded #page-content,
@@ -1405,18 +1410,20 @@ body.multipicker-embedded,
         background-position: -100% 0;
     }
 }
+/* stylelint-disable declaration-no-important */
 
 @media (prefers-reduced-motion: reduce) {
 
     .multipicker-browser,
     .multipicker-browser * {
-        transition: none !important;        /* stylelint-disable-line declaration-no-important */
+        transition: none !important;
     }
 
     .multipicker-browser .multipicker-skeleton .placeholder {
         animation: none;
     }
 }
+/* stylelint-enable declaration-no-important */
 
 @media (max-width: 575.98px) {
 
@@ -1522,7 +1529,7 @@ body.multipicker-embedded,
 .multipicker-native-host .fp-content {
     /* The validator of Moodle does not know clamp() with calc() inside it, which every supported browser does. */
     /* stylelint-disable-next-line csstree/validator */
-    height: clamp(20rem, 100vh - 10rem, 48rem) !important;
+    height: clamp(20rem, calc(100vh - 10rem), 48rem) !important;
     max-height: none !important;
 }
 

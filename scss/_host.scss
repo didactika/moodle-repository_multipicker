@@ -25,7 +25,7 @@
 .multipicker-native-host .fp-content {
     /* The validator of Moodle does not know clamp() with calc() inside it, which every supported browser does. */
     /* stylelint-disable-next-line csstree/validator */
-    height: clamp(20rem, calc(100vh - 10rem), 48rem) !important;
+    height: clamp(20rem, #{"calc(100vh - 10rem)"}, 48rem) !important;
     max-height: none !important;
 }
 

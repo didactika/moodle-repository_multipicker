@@ -53,8 +53,8 @@ final class source_listing {
         $cards = array_map([self::class, 'native_card'], $children);
         // The files the file manager already holds are shown as chosen and are never chosen again, not even all at once.
         $selection = self::selection($nodes, $search);
-        $imported = self::imported($selection ?? array_column($cards, 'source'), (int)($scope['draftid'] ?? 0));
-        $cards = self::mark_imported($cards, $imported);
+        $imported = held_files::imported($selection ?? array_column($cards, 'source'), (int)($scope['draftid'] ?? 0));
+        $cards = held_files::mark($cards, $imported);
         if ($selection !== null) {
             $selection = array_values(array_diff($selection, array_keys($imported)));
         }
@@ -89,31 +89,9 @@ final class source_listing {
      * @return array Pairs of an encoded node and the encoded folder that holds it.
      */
     private static function ancestry(array $sources): array {
-        $node = static fn($contextid, $component = null, $filearea = null, $itemid = null, $filepath = null, $filename = null) =>
-            base64_encode(json_encode(compact('contextid', 'component', 'filearea', 'itemid', 'filepath', 'filename')));
         $parents = [];
         foreach ($sources as $source) {
-            $params = json_decode((string)base64_decode($source, true), true);
-            if (!is_array($params) || empty($params['contextid'])
-                    || !isset($params['component'], $params['filearea'], $params['itemid'], $params['filepath'])) {
-                continue;
-            }
-            $context = \context::instance_by_id((int)$params['contextid'], IGNORE_MISSING);
-            if (!$context) {
-                continue;
-            }
-            $way = [$source];
-            $path = $params['filepath'];
-            do {
-                $way[] = $node($context->id, $params['component'], $params['filearea'], $params['itemid'], $path, '.');
-                $above = substr($path, 0, (int)strrpos(rtrim($path, '/'), '/') + 1);
-                $up = strlen($above) < strlen($path);
-                $path = $above;
-            } while ($up);
-            $way[] = $node($context->id, $params['component'], $params['filearea']);
-            foreach ($context->get_parent_context_ids(true) as $contextid) {
-                $way[] = $node((int)$contextid);
-            }
+            $way = self::way_up($source);
             // The way up from a node named already is named already.
             foreach (array_slice($way, 0, -1) as $index => $child) {
                 if (isset($parents[$child])) {
@@ -122,8 +100,46 @@ final class source_listing {
                 $parents[$child] = $way[$index + 1];
             }
         }
-        return array_map(static fn($child, $parent) => ['source' => $child, 'parent' => $parent],
-            array_keys($parents), array_values($parents));
+        return array_map(
+            static fn($child, $parent) => ['source' => $child, 'parent' => $parent],
+            array_keys($parents),
+            array_values($parents)
+        );
+    }
+
+    /**
+     * A file a search finds and every folder above it, from the closest one.
+     *
+     * @param string $source Encoded file.
+     * @return array Encoded nodes, empty when the source does not name a file of an existing area.
+     */
+    private static function way_up(string $source): array {
+        $node = static fn($contextid, $component = null, $filearea = null, $itemid = null, $filepath = null, $filename = null) =>
+            base64_encode(json_encode(compact('contextid', 'component', 'filearea', 'itemid', 'filepath', 'filename')));
+        $params = json_decode((string)base64_decode($source, true), true);
+        if (
+            !is_array($params) || empty($params['contextid'])
+                || !isset($params['component'], $params['filearea'], $params['itemid'], $params['filepath'])
+        ) {
+            return [];
+        }
+        $context = \context::instance_by_id((int)$params['contextid'], IGNORE_MISSING);
+        if (!$context) {
+            return [];
+        }
+        $way = [$source];
+        $path = $params['filepath'];
+        do {
+            $way[] = $node($context->id, $params['component'], $params['filearea'], $params['itemid'], $path, '.');
+            $above = substr($path, 0, (int)strrpos(rtrim($path, '/'), '/') + 1);
+            $up = strlen($above) < strlen($path);
+            $path = $above;
+        } while ($up);
+        $way[] = $node($context->id, $params['component'], $params['filearea']);
+        foreach ($context->get_parent_context_ids(true) as $contextid) {
+            $way[] = $node((int)$contextid);
+        }
+        return $way;
     }
 
     /**
@@ -146,7 +162,7 @@ final class source_listing {
         $childrenpage = array_slice($children, max(0, $page) * self::PAGE_SIZE, self::PAGE_SIZE);
         $readable = array_filter($childrenpage, static fn($child) => $child->is_readable());
         $cards = array_map([self::class, 'context_card'], array_values($readable));
-        $cards = self::mark_imported($cards, self::imported(array_column($cards, 'source'), (int)($scope['draftid'] ?? 0)));
+        $cards = held_files::mark($cards, held_files::imported(array_column($cards, 'source'), (int)($scope['draftid'] ?? 0)));
         $parent = $node->get_parent();
         return ['cards' => $cards, 'path' => $path, 'page' => max(0, $page), 'total' => count($children),
             'previous' => $page > 0, 'next' => count($children) > ($page + 1) * self::PAGE_SIZE,
@@ -182,61 +198,6 @@ final class source_listing {
             'name' => $name, 'type' => $type, 'folder' => $child->is_directory(),
             'countable' => $child->is_directory() && self::countable($source),
             'size' => $child->is_directory() ? '' : display_size($child->get_filesize()), 'author' => '', 'license' => ''];
-    }
-
-    /**
-     * The files among some sources that the file manager already holds: its draft has a file of the same name and content.
-     *
-     * @param array $sources Encoded sources.
-     * @param int $draftid Draft of the file manager, or 0 while it is not known.
-     * @return array The sources of those files, as keys.
-     */
-    public static function imported(array $sources, int $draftid): array {
-        global $DB, $USER;
-        $hashes = [];
-        foreach ($sources as $source) {
-            $params = json_decode((string)base64_decode($source, true), true);
-            if (!is_array($params) || empty($params['contextid']) || empty($params['component'])
-                    || !isset($params['filearea'], $params['itemid'], $params['filepath'], $params['filename'])
-                    || in_array($params['filename'], ['', '.'], true)) {
-                continue;
-            }
-            $hashes[\file_storage::get_pathname_hash((int)$params['contextid'], $params['component'], $params['filearea'],
-                (int)$params['itemid'], $params['filepath'], $params['filename'])] = $source;
-        }
-        if (!$draftid || !$hashes) {
-            return [];
-        }
-        $held = [];
-        $draft = $DB->get_records_select('files', "contextid = :contextid AND component = 'user' AND filearea = 'draft'
-            AND itemid = :itemid AND filename <> '.'", ['contextid' => \context_user::instance($USER->id)->id,
-            'itemid' => $draftid], '', 'id, filename, contenthash');
-        foreach ($draft as $file) {
-            $held[$file->filename . '/' . $file->contenthash] = true;
-        }
-        if (!$held) {
-            return [];
-        }
-        [$in, $params] = $DB->get_in_or_equal(array_keys($hashes), SQL_PARAMS_NAMED);
-        $imported = [];
-        $files = $DB->get_records_select('files', "pathnamehash $in", $params, '', 'id, pathnamehash, filename, contenthash');
-        foreach ($files as $file) {
-            if (isset($held[$file->filename . '/' . $file->contenthash])) {
-                $imported[$hashes[$file->pathnamehash]] = true;
-            }
-        }
-        return $imported;
-    }
-
-    /**
-     * Say on each card whether the file manager already holds its file.
-     *
-     * @param array $cards Cards.
-     * @param array $imported Sources of the files it holds, as keys.
-     * @return array Cards.
-     */
-    private static function mark_imported(array $cards, array $imported): array {
-        return array_map(static fn($card) => $card + ['imported' => isset($imported[$card['source']])], $cards);
     }
 
     /**
@@ -281,24 +242,34 @@ final class source_listing {
      * @return array The name, and the type of the activity, empty when the node is not an activity.
      */
     public static function activity_name(string $name, string $path): array {
-        $params = json_decode((string)base64_decode($path, true), true);
-        if (!is_array($params) || empty($params['contextid']) || !empty($params['component'])) {
-            return [$name, ''];
-        }
-        $context = \context::instance_by_id((int)$params['contextid'], IGNORE_MISSING);
-        if (!$context || (int)$context->contextlevel !== CONTEXT_MODULE) {
-            return [$name, ''];
-        }
-        try {
-            $courseid = $context->get_course_context()->instanceid;
-            $type = (string)get_fast_modinfo($courseid)->get_cm($context->instanceid)->get_module_type_name();
-        } catch (\moodle_exception $exception) {
-            return [$name, ''];
-        }
+        $type = self::activity_type($path);
         $suffix = ' (' . $type . ')';
         if ($type === '' || strlen($name) <= strlen($suffix) || substr($name, -strlen($suffix)) !== $suffix) {
             return [$name, ''];
         }
         return [substr($name, 0, -strlen($suffix)), $type];
+    }
+
+    /**
+     * The type of the activity a node is.
+     *
+     * @param string $path Encoded native path of the node.
+     * @return string Name of the type, empty when the node is not an activity.
+     */
+    private static function activity_type(string $path): string {
+        $params = json_decode((string)base64_decode($path, true), true);
+        if (!is_array($params) || empty($params['contextid']) || !empty($params['component'])) {
+            return '';
+        }
+        $context = \context::instance_by_id((int)$params['contextid'], IGNORE_MISSING);
+        if (!$context || (int)$context->contextlevel !== CONTEXT_MODULE) {
+            return '';
+        }
+        try {
+            $courseid = $context->get_course_context()->instanceid;
+            return (string)get_fast_modinfo($courseid)->get_cm($context->instanceid)->get_module_type_name();
+        } catch (\moodle_exception $exception) {
+            return '';
+        }
     }
 }

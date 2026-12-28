@@ -51,3 +51,9 @@
     }
 }
 /* stylelint-enable declaration-no-important */
+
+// The solid badge of a folder: Bootstrap 4 has no text-bg-primary, and on Bootstrap 5 its !important rules prevail.
+.multipicker-browser .multipicker-folder-count {
+    background-color: var(--dd-primary);
+    color: var(--bs-white, var(--white, #fff));
+}

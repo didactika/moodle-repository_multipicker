@@ -14,6 +14,7 @@ const releases = new WeakMap();
 
 /**
  * Core centres the dialogue for its fixed native height; recentre for the taller chooser and back.
+ * @returns {Object|undefined} Whatever the dialogue of the picker answers, undefined when there is no picker.
  */
 const centre = () => window.M?.core_filepicker?.active_filepicker?.mainui?.centerDialogue?.();
 

@@ -485,7 +485,7 @@
 
     // What a folder holds hangs from a line under its checkbox.
     & [data-multipicker-reviewchildren] {
-        margin-left: calc(0.75rem + 0.5625rem);
+        margin-left: 1.3125rem;
         padding-left: 0.25rem;
         border-left: 1px solid var(--dd-hairline);
     }

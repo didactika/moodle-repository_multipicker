@@ -49,7 +49,7 @@ Enable **Server files multipicker** under **Site administration → Plugins → 
 1. Open **Add files** in the activity’s filemanager and choose **Server files multipicker**.
 2. Browse or search, and use cards, list or tree to select the files and folders you need.
 3. Choose **Review** (the button says how many files the selection produces).
-4. In the review, every row starts checked and every checked file is imported. Uncheck what you do not want, choose whether to keep folders and, as the Server files picker offers it for a single file, the import method, which goes to the checked files. Then choose **Import**.
+4. In the review, every row starts checked and every checked file is imported. Uncheck what you do not want, choose whether to keep folders and, as the Server files picker offers it for a single file, the import method, which goes to every file of the review; the button on a row changes it for that file or folder only. Then choose **Import**.
 5. Save the owning Moodle form normally. Cancelling that form follows Moodle’s normal draft-file behavior.
 
 ## Configuration
@@ -91,7 +91,7 @@ The chooser follows the [Didactika design system](https://moodle-design.didactik
 - **Breadcrumb** for the open folder, with the full route as its title. It is the way up: each folder above the open one is a button that opens it.
 - **Pager** of the cards and the list: the range ("31–60 of 75") and the previous and next arrows, 30 files and folders per page. It appears only when there is more than one page. The tree and search results go on with **Show more** instead, like the branches of the tree, because a search of Server files has no total.
 - **Bulk selection bar** with the count and, at its end and always together, Select all files and the icon button that clears the selection; on a phone they go under the count, at its start. All the cards of a page are as tall as the tallest one. Cards, rows and branches show rest, pointer, chosen, partly chosen and keyboard focus differently; a folder with chosen files carries their number on the corner of its icon.
-- **Import options** set out as Moodle's Server files picker sets out the options of a file. The import method goes to the checked rows and each file shows its own; when the checked files mix methods, neither is selected.
+- **Import options** set out as Moodle's Server files picker sets out the options of a file. The import method goes to every row and each file shows its own; when the files mix methods, neither is selected.
 - **Review list** that scrolls as one section under the title, with the bar of Select all files held at its top and the foot always in view. Every row starts checked, keeps the same margin on both sides and ends with the chevron of a folder; a partly checked folder shows a dash. On a phone, Import follows Back to selection at the start of the foot.
 - **Badges and icon tiles** for kinds and states, always with text or an accessible name as well as colour. An activity shows its type (Folder) in grey under its name, and an activity or a folder inside one also the files it holds, counted once the page is on show (courses and categories are not counted); the breadcrumb shows only the names.
 - **States**:

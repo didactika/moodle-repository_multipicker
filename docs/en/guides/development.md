@@ -15,6 +15,7 @@ Server files multipicker is a repository plugin. `lib.php` holds `repository_mul
 | `classes/external/` | The five web-service functions, one class each, over the shared base `api` |
 | `classes/local/browser.php` | The scope of a chooser, the check of each source, the bounds of an import and the import itself (`apply`) |
 | `classes/local/source_listing.php`, `source_tree.php` | One page of a folder, and the expansion of a selection into files |
+| `classes/local/area_reader.php`, `folder_totals.php`, `held_files.php` | Folders of a file area read whole, the counts of folders and the files the file manager already holds |
 | `classes/local/review_builder.php`, `destination_path.php` | Destination paths, duplicates, conflicts and the limits of the file manager |
 | `classes/local/selection.php`, `preview.php` | The three modes of a selection (inspect, review and approve) and the short-lived snapshot of a review |
 | `classes/local/input.php`, `scope_cache.php` | The strict formats of what the browser sends, and the session cache |

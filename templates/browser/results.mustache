@@ -48,7 +48,7 @@
                     aria-label="{{name}}{{#type}} ({{type}}){{/type}}{{#imported}} ({{#str}}imported, repository_multipicker{{/str}}){{/imported}}"{{#countable}}
                     aria-describedby="{{uniqid}}-files-{{source}}"{{/countable}}{{#imported}} checked disabled data-multipicker-imported{{/imported}}>
                 {{#folder}}<span class="icon-box p-1 multipicker-kind">{{#pix}}i/folder, core, {{#str}}folder, repository_multipicker{{/str}}{{/pix}}<span
-                    class="badge rounded-pill badge-primary text-bg-primary multipicker-folder-count" data-multipicker-folder-count="{{source}}" hidden><span
+                    class="badge rounded-pill text-bg-primary multipicker-folder-count" data-multipicker-folder-count="{{source}}" hidden><span
                     aria-hidden="true" data-multipicker-folder-total>0</span><span class="visually-hidden" data-multipicker-folder-label></span></span></span>{{/folder}}
                 {{^folder}}<span class="icon-box p-1 text-secondary multipicker-kind">{{#pix}}i/files, core, {{#str}}file, repository_multipicker{{/str}}{{/pix}}</span>{{/folder}}
                 <div class="multipicker-card-content">

@@ -111,8 +111,10 @@ final class review_builder {
         $key = $filepath . $file->get_filename();
         // A file the draft already holds, by name and content, is not imported again, wherever it would go; the chooser shows
         // it as chosen and does not let it be chosen.
-        if (isset($this->held[$file->get_filename() . '/' . $file->get_contenthash()])
-                || (isset($this->paths[$key]) && $this->paths[$key] === $file->get_contenthash())) {
+        if (
+            isset($this->held[$file->get_filename() . '/' . $file->get_contenthash()])
+                || (isset($this->paths[$key]) && $this->paths[$key] === $file->get_contenthash())
+        ) {
             return null;
         }
         $operation = ['source' => base64_encode(json_encode($params)), 'filepath' => $filepath,
