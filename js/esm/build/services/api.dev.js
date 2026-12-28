@@ -67,14 +67,16 @@ const request = /* @__PURE__ */ __name(async (scope, fields) => {
     copymode: args.copymode,
     switched: args.switched || []
   };
-  const rules = Object.fromEntries(["removed", "kept", "aliased", "copied", "retained"].map((key) => [key, args[key] ?? []]));
+  const rules = {
+    ...Object.fromEntries(["removed", "kept", "aliased", "copied", "retained"].map((key) => [key, args[key] ?? []])),
+    relayout: !!args.relayout
+  };
   const response = await call("repository_multipicker_prepare_selection", {
     scope,
     mode: action,
     selection,
-    ...rules,
-    draftid: args.draftid || 0,
-    relayout: !!args.relayout
+    rules,
+    draftid: args.draftid || 0
   });
   const counts = {};
   response.counts.forEach(({ source, count }) => {

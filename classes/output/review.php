@@ -110,53 +110,69 @@ final class review implements \renderable, \templatable {
      * @return array Rules, each with its rule, the destination folder of its row and its importable files.
      */
     public static function unchecked(array $operations, array $sources): array {
-        $out = array_flip($sources);
-        $total = [];
-        $left = [];
-        $available = [];
-        $children = [];
-        $files = [];
+        $tally = self::tally($operations, array_flip($sources));
+        $rules = [];
+        if (!empty($tally['left']['/'])) {
+            self::collect('/', $tally, $rules);
+        }
+        return $rules;
+    }
+
+    /**
+     * Count, for each destination folder, its files, the unchecked ones and those of them that can be imported.
+     *
+     * @param array $operations Resulting files of the review.
+     * @param array $out Sources of the unchecked files, as keys.
+     * @return array The counts (total, left, available), the folders in each folder (children) and the rules of its own
+     *     unchecked files (files).
+     */
+    private static function tally(array $operations, array $out): array {
+        $tally = ['total' => [], 'left' => [], 'available' => [], 'children' => [], 'files' => []];
         foreach ($operations as $operation) {
-            $unchecked = isset($out[$operation['source']]);
+            $unchecked = isset($out[$operation['source']]) ? 1 : 0;
             $importable = empty($operation['missing']) ? 1 : 0;
             if ($unchecked) {
-                $files[$operation['filepath']][] = ['rule' => $operation['source'], 'path' => $operation['filepath'],
+                $tally['files'][$operation['filepath']][] = ['rule' => $operation['source'], 'path' => $operation['filepath'],
                     'files' => $importable];
             }
             // Every folder from the one of the file up to the root counts it.
             $folder = $operation['filepath'];
             while (true) {
-                $total[$folder] = ($total[$folder] ?? 0) + 1;
-                $left[$folder] = ($left[$folder] ?? 0) + ($unchecked ? 1 : 0);
-                $available[$folder] = ($available[$folder] ?? 0) + ($unchecked ? $importable : 0);
+                $tally['total'][$folder] = ($tally['total'][$folder] ?? 0) + 1;
+                $tally['left'][$folder] = ($tally['left'][$folder] ?? 0) + $unchecked;
+                $tally['available'][$folder] = ($tally['available'][$folder] ?? 0) + $unchecked * $importable;
                 if ($folder === '/') {
                     break;
                 }
                 $parent = substr($folder, 0, strrpos(substr($folder, 0, -1), '/') + 1);
-                $children[$parent][$folder] = true;
+                $tally['children'][$parent][$folder] = true;
                 $folder = $parent;
             }
         }
-        $rules = [];
-        $walk = static function (string $folder) use (&$walk, &$rules, $total, $left, $available, $children, $files): void {
-            foreach (array_keys($children[$folder] ?? []) as $child) {
-                if (!$left[$child]) {
-                    continue;
-                }
-                if ($left[$child] === $total[$child]) {
-                    $rules[] = ['rule' => 'folder:' . $child, 'path' => $child, 'files' => $available[$child]];
-                } else {
-                    $walk($child);
-                }
+        return $tally;
+    }
+
+    /**
+     * Name the unchecked rows under a folder.
+     *
+     * @param string $folder Destination folder.
+     * @param array $tally Counts of tally().
+     * @param array $rules Rules found so far.
+     */
+    private static function collect(string $folder, array $tally, array &$rules): void {
+        foreach (array_keys($tally['children'][$folder] ?? []) as $child) {
+            if (!$tally['left'][$child]) {
+                continue;
             }
-            foreach ($files[$folder] ?? [] as $rule) {
-                $rules[] = $rule;
+            if ($tally['left'][$child] === $tally['total'][$child]) {
+                $rules[] = ['rule' => 'folder:' . $child, 'path' => $child, 'files' => $tally['available'][$child]];
+            } else {
+                self::collect($child, $tally, $rules);
             }
-        };
-        if (!empty($left['/'])) {
-            $walk('/');
         }
-        return $rules;
+        foreach ($tally['files'][$folder] ?? [] as $rule) {
+            $rules[] = $rule;
+        }
     }
 
     /**

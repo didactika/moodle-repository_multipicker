@@ -49,8 +49,9 @@ class behat_repository_multipicker_steps_3 extends behat_repository_multipicker_
                 . 'return !doc.querySelector("[data-multipicker-import]").disabled'
                 . '&&!doc.querySelector("[aria-busy=true]")'
                 . '&&doc.querySelector("[data-multipicker-error]").hidden'
-                . '&&[...doc.querySelectorAll("[data-multipicker-reviewnode] .badge")]'
-                . '.some(badge=>!badge.hidden&&badge.textContent.trim()==="Alias");})()'
+                . '&&[...doc.querySelectorAll("[data-multipicker-reviewnode] [data-multipicker-rowmethod]")]'
+                . '.every(button=>!button.hidden&&!button.querySelector("[data-multipicker-shows=reference]").hidden'
+                . '&&button.querySelector("[data-multipicker-shows=copy]").hidden);})()'
             )
         ) {
             throw new Exception('The checked rows of the review do not show aliases.');

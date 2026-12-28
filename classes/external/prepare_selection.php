@@ -65,15 +65,21 @@ class prepare_selection extends api {
                 'copymode' => new external_value(PARAM_ALPHA, 'copy or reference', VALUE_DEFAULT, 'copy'),
                 'switched' => $nodes('Source nodes imported with the other method'),
             ], 'Selection and destination options'),
-            'removed' => $rules('Review rules removed from the selection'),
-            'kept' => $rules('Review rules kept inside removed folders'),
+            'rules' => new external_single_structure([
+                'removed' => $rules('Review rules removed from the selection'),
+                'kept' => $rules('Review rules kept inside removed folders'),
+                'aliased' => $rules('Review rules imported as aliases'),
+                'copied' => $rules('Review rules imported as copies'),
+                'retained' => $rules('Review rules that keep their import method'),
+                'relayout' => new external_value(
+                    PARAM_BOOL,
+                    'Whether the review rules come from the review made with the other folder option, whose unchecked rows stay '
+                    . 'unchecked in the new review',
+                    VALUE_DEFAULT,
+                    false
+                ),
+            ], 'What the review on show changes', VALUE_DEFAULT, []),
             'draftid' => new external_value(PARAM_INT, 'Native draft item id', VALUE_DEFAULT, 0),
-            'aliased' => $rules('Review rules imported as aliases'),
-            'copied' => $rules('Review rules imported as copies'),
-            'retained' => $rules('Review rules that keep their import method'),
-            'relayout' => new external_value(PARAM_BOOL,
-                'Whether the review rules come from the review made with the other folder option, whose unchecked rows stay '
-                . 'unchecked in the new review', VALUE_DEFAULT, false),
         ]);
     }
 
@@ -83,49 +89,28 @@ class prepare_selection extends api {
      * @param string $scope Chooser scope token.
      * @param string $mode inspect, review or approve.
      * @param array $selection Sources, excluded, maxfiles, basepath, preservefolders, copymode and switched.
-     * @param array $removed Review rules removed from the selection.
-     * @param array $kept Review rules kept inside removed folders.
+     * @param array $rules Review rules: removed, kept, aliased, copied, retained and relayout.
      * @param int $draftid Native draft item id.
-     * @param array $aliased Review rules imported as aliases.
-     * @param array $copied Review rules imported as copies.
-     * @param array $retained Review rules that keep their import method.
-     * @param bool $relayout Whether the review rules come from the review made with the other folder option.
      * @return array Counts, exclusions and methods, plus the review level, with its unchecked rows, or the approved native file.
      */
     public static function execute(
         string $scope,
         string $mode,
         array $selection,
-        array $removed = [],
-        array $kept = [],
-        int $draftid = 0,
-        array $aliased = [],
-        array $copied = [],
-        array $retained = [],
-        bool $relayout = false
+        array $rules = [],
+        int $draftid = 0
     ): array {
-        $params = self::validate_parameters(self::execute_parameters(), [
-            'scope' => $scope, 'mode' => $mode, 'selection' => $selection, 'removed' => $removed, 'kept' => $kept,
-            'draftid' => $draftid, 'aliased' => $aliased, 'copied' => $copied, 'retained' => $retained,
-            'relayout' => $relayout,
-        ]);
+        $params = self::validate_parameters(self::execute_parameters(), compact('scope', 'mode', 'selection', 'rules', 'draftid'));
         $bound = self::open_scope($params['scope'], $params['draftid']);
         $selection = $params['selection'];
         $options = ['sources' => input::nodes($selection['sources']), 'maxfiles' => $selection['maxfiles'],
             'basepath' => $selection['basepath'], 'preservefolders' => $selection['preservefolders'],
             'excluded' => input::nodes($selection['excluded']), 'switched' => input::nodes($selection['switched'])];
-        $result = selection::prepare(
-            $params['scope'],
-            $bound,
-            $params['mode'],
-            $options,
-            $selection['copymode'],
-            input::rules($params['removed']),
-            input::rules($params['kept']),
-            ['aliased' => input::rules($params['aliased']), 'copied' => input::rules($params['copied']),
-                'retained' => input::rules($params['retained'])],
-            $params['relayout']
-        );
+        $rules = [];
+        foreach ($params['rules'] as $name => $value) {
+            $rules[$name] = $name === 'relayout' ? $value : input::rules($value);
+        }
+        $result = selection::prepare($params['scope'], $bound, $params['mode'], $options, $selection['copymode'], $rules);
         $counts = [];
         foreach ($result['counts'] as $source => $count) {
             $counts[] = ['source' => $source, 'count' => $count];

@@ -283,16 +283,18 @@
 }
 
 // Under reduced motion nothing slides, shimmers or turns: the states change at once.
+/* stylelint-disable declaration-no-important */
 @media (prefers-reduced-motion: reduce) {
     .multipicker-browser,
     .multipicker-browser * {
-        transition: none !important; /* stylelint-disable-line declaration-no-important */
+        transition: none !important;
     }
 
     .multipicker-browser .multipicker-skeleton .placeholder {
         animation: none;
     }
 }
+/* stylelint-enable declaration-no-important */
 
 // On a phone the cards take one column and the list and tree rows put the details under the name.
 @media (max-width: 575.98px) {

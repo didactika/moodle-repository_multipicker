@@ -94,11 +94,12 @@ export const request = async(scope: string, fields: Fields): Promise<Response> =
     const selection = {sources: args.sources, excluded: args.excluded, maxfiles: args.maxfiles, basepath: args.basepath,
         preservefolders: !!args.preservefolders, copymode: args.copymode, switched: args.switched || []};
     // The review rules that leave rows out or give them a method; none when the review is only asked for.
-    const rules = Object.fromEntries(['removed', 'kept', 'aliased', 'copied', 'retained'].map(key => [key, args[key] ?? []]));
+    const rules = {...Object.fromEntries(['removed', 'kept', 'aliased', 'copied', 'retained'].map(key => [key, args[key] ?? []])),
+        relayout: !!args.relayout};
     const response = await call<{count: number; importable: number; counts: Array<{source: string; count: number}>;
         excluded?: string[]; copymode: string; switched: string[]; review?: ReviewLevel; unchecked?: ReviewRule[];
-        file?: NativeFile}>('repository_multipicker_prepare_selection', {scope, mode: action, selection, ...rules,
-        draftid: args.draftid || 0, relayout: !!args.relayout});
+        file?: NativeFile}>('repository_multipicker_prepare_selection', {scope, mode: action, selection, rules,
+        draftid: args.draftid || 0});
     const counts: Record<string, number> = {};
     response.counts.forEach(({source, count}) => {
         counts[source] = count;

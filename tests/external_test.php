@@ -75,7 +75,7 @@ final class external_test extends \advanced_testcase {
                 'filearea' => 'content', 'itemid' => 0, 'filepath' => '/nested/', 'filename' => $name], $content);
         }
         if (!$DB->record_exists('repository', ['type' => 'multipicker'])) {
-            (new \repository_type('multipicker'))->create(false);
+            $this->getDataGenerator()->create_repository_type('multipicker');
         }
         $typeid = $DB->get_field('repository', 'id', ['type' => 'multipicker'], MUST_EXIST);
         scope_cache::set('external', ['userid' => $USER->id, 'expires' => time() + 3600,
@@ -171,7 +171,7 @@ final class external_test extends \advanced_testcase {
         return prepare_selection::clean_returnvalue(
             prepare_selection::execute_returns(),
             prepare_selection::execute('external', 'review', ['sources' => $sources, 'maxfiles' => 5,
-                'preservefolders' => $preserve], $removed, $kept, 0, [], [], [], true)
+                'preservefolders' => $preserve], ['removed' => $removed, 'kept' => $kept, 'relayout' => true])
         );
     }
 
@@ -238,7 +238,8 @@ final class external_test extends \advanced_testcase {
         $area = $this->fixture();
         $sources = get_listing::execute('external', $area)['selection'];
         $this->expectException(\invalid_parameter_exception::class);
-        prepare_selection::execute('external', 'review', ['sources' => $sources, 'maxfiles' => 5], ['folder:../other']);
+        $rules = ['removed' => ['folder:../other']];
+        prepare_selection::execute('external', 'review', ['sources' => $sources, 'maxfiles' => 5], $rules);
     }
 
     /**

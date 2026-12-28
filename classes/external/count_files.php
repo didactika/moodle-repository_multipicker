@@ -29,9 +29,9 @@ use core_external\external_multiple_structure;
 use core_external\external_single_structure;
 use core_external\external_value;
 use repository_multipicker\local\browser;
+use repository_multipicker\local\folder_totals;
 use repository_multipicker\local\input;
 use repository_multipicker\local\source_listing;
-use repository_multipicker\local\source_tree;
 
 /**
  * Count, once a page is on show, the files inside the folders its cards count: activities and what is inside them.
@@ -79,7 +79,7 @@ class count_files extends api {
             }
         }
         $counts = [];
-        foreach (source_tree::totals($nodes) as $source => $count) {
+        foreach (folder_totals::totals($nodes) as $source => $count) {
             $counts[] = ['source' => $source, 'count' => $count];
         }
         return ['counts' => $counts];

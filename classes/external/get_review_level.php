@@ -64,8 +64,13 @@ class get_review_level extends api {
         }
         // The rows say the import method of the review they belong to.
         $aliases = ($snapshot['copymode'] ?? 'copy') === 'reference';
-        return review::level($snapshot['operations'], $aliases, $params['path'], max(0, $params['page']),
-            $snapshot['switched'] ?? []);
+        return review::level(
+            $snapshot['operations'],
+            $aliases,
+            $params['path'],
+            max(0, $params['page']),
+            $snapshot['switched'] ?? []
+        );
     }
 
     /**
